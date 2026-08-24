@@ -1,0 +1,38 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install -e ".[dev]"
+      - name: ruff
+        run: ruff check src tests
+      - name: mypy (strict)
+        run: mypy --strict src/llmtrace
+      - name: tests + coverage
+        run: pytest --cov=llmtrace --cov-report=term-missing --cov-fail-under=85
+
+  demo-redact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -e .
+      - name: capture-time redaction must scrub a synthetic secret
+        run: |
+          out=$(python -m llmtrace redact "mail alice@example.com key AKIAIOSFODNN7EXAMPLE" 2>/dev/null)
+          echo "$out"
+          echo "$out" | grep -q "alice@example.com" && exit 1 || true
+          echo "$out" | grep -q "AKIAIOSFODNN7EXAMPLE" && exit 1 || true
+          echo "redaction verified"
